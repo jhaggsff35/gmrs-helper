@@ -42,11 +42,14 @@ export function synth(text, {wpm=18, freq=700, sr=48000, noise=0.05}={}){
   return out;
 }
 export class MorseDecoder {
+  // Goertzel tone detector on 5 ms blocks + adaptive threshold. Mark/space durations are kept and the
+  // whole recent timeline is re-decoded whenever the speed estimate changes, so the first characters
+  // get corrected once the decoder has locked on to the sender's speed.
   constructor(sampleRate, {freq=700, sensitivity=0.68, onText=null}={}){
     this.sr=sampleRate; this.freq=freq; this.sens=sensitivity; this.onText=onText;
     this.block=Math.round(sampleRate*0.005); this.buf=new Float32Array(0);
-    this.noise=null; this.peak=0; this.on=false; this.runMs=0; this.dotMs=1200/18; this.hist=[];
-    this.code=''; this.text=''; this.offMs=0; this.emittedSpace=true; this.level=0; this.blockMs=this.block/sampleRate*1000;
+    this.noise=null; this.peak=0; this.on=false; this.runMs=0; this.dotMs=1200/18;
+    this.ev=[]; this.marks=[]; this.gaps=[]; this.nMarks=0; this.base=''; this.text=''; this.level=0; this.blockMs=this.block/sampleRate*1000; this.warm=0;
   }
   setFreq(f){ this.freq=f; }
   goertzel(x){ const w=2*Math.PI*this.freq/this.sr, c=2*Math.cos(w); let s1=0,s2=0; for(let i=0;i<x.length;i++){ const s=x[i]+c*s1-s2; s2=s1; s1=s; } return Math.sqrt(Math.max(0,s1*s1+s2*s2-c*s1*s2))/x.length; }
@@ -58,32 +61,51 @@ export class MorseDecoder {
   step(mag){
     this.level=mag;
     if(this.noise===null){ this.noise=mag||1e-6; }
+    if(this.warm<40){ this.warm++; this.noise=Math.max(1e-6, this.warm===1?mag:this.noise*0.85+mag*0.15); this.peak=this.noise; return; } // learn the noise floor first (200 ms)
     this.peak = Math.max(mag, this.peak*0.995);
     this.noise = mag < this.noise ? this.noise*0.9 + mag*0.1 : this.noise*0.997 + mag*0.003;
     const span=this.peak-this.noise; const th=this.noise + span*(1.05-this.sens); const thOff=this.noise + span*(0.9-this.sens*0.9);
     const isOn = mag > this.noise*3 && span > this.noise*2 && (this.on ? mag>Math.min(th,thOff) : mag>th);
-    const dt=this.blockMs;
-    if(isOn!==this.on){
-      if(this.on){ // mark ended
-        const d=this.runMs; if(d>=15){
-          this.hist.push(d); if(this.hist.length>24) this.hist.shift();
-          const mn=Math.min(...this.hist), mx=Math.max(...this.hist);
-          if(mx/mn>2.2){ const thr=Math.sqrt(mn*mx); const dots=this.hist.filter(x=>x<thr), dashes=this.hist.filter(x=>x>=thr);
-            const est=(dots.reduce((a,b)=>a+b,0)/dots.length + dashes.reduce((a,b)=>a+b,0)/dashes.length/3)/2; this.dotMs=0.5*this.dotMs+0.5*est; }
-          this.dotMs=Math.min(240,Math.max(25,this.dotMs));
-          this.code += d<2*this.dotMs ? '.' : '-'; }
-        this.offMs=0;
-      }
-      this.on=isOn; this.runMs=0;
-    }
-    this.runMs+=dt;
-    if(!this.on){
-      this.offMs+=dt;
-      if(this.code && this.offMs>=2.2*this.dotMs){ this.emit(REV[this.code]||'?'); this.code=''; this.emittedSpace=false; }
-      if(!this.emittedSpace && !this.code && this.offMs>=5.5*this.dotMs){ this.emit(' '); this.emittedSpace=true; }
-    }
+    if(isOn!==this.on){ this.push(this.on, this.runMs); this.on=isOn; this.runMs=0; }
+    this.runMs+=this.blockMs;
+    if(!this.on && this.ev.length) this.render(this.runMs);
   }
-  emit(ch){ this.text+=ch; this.onText && this.onText(this.text); }
+  push(on, d){
+    const ev=this.ev, last=ev[ev.length-1];
+    // glitch filter: very short marks are noise, very short gaps are dropouts inside a mark
+    if(on && d<Math.min(20,0.35*this.dotMs)){ if(last&&!last[0]){ last[1]+=d; this._merge=true; } return; }
+    if(!on && ev.length && d<Math.min(12,0.3*this.dotMs)){ if(last&&last[0]){ last[1]+=d; this._merge=true; } return; }
+    let extended=false;
+    if(this._merge && last && last[0]===on){ last[1]+=d; extended=true; }
+    else { if(!ev.length && !on){ this._merge=false; return; } ev.push([on,d]); }
+    this._merge=false;
+    const e=ev[ev.length-1];
+    if(on){ if(extended && this.marks.length) this.marks[this.marks.length-1]=e[1]; else { this.marks.push(e[1]); if(this.marks.length>16) this.marks.shift(); this.nMarks++; } this.estimate(); }
+    else if(!extended && e[1]<2.2*this.dotMs){ this.gaps.push(e[1]); if(this.gaps.length>24) this.gaps.shift(); }
+    // once locked on (12+ marks), freeze each finished word so a later speed change can't rewrite it
+    if(!on && this.nMarks>=12 && e[1]>=5*this.dotMs){ this.base+=this.decode(ev); this.ev=[]; }
+  }
+  estimate(){
+    const marks=this.marks; if(marks.length<2) return;
+    let c1=Math.min(...marks), c2=Math.max(...marks);
+    if(c2/c1>=2){
+      for(let k=0;k<8;k++){ const t=(c1+c2)/2; const a=marks.filter(x=>x<t), b=marks.filter(x=>x>=t); if(!a.length||!b.length) break;
+        c1=a.reduce((p,q)=>p+q,0)/a.length; c2=b.reduce((p,q)=>p+q,0)/b.length; }
+      if(c2/c1>=2) { this.dotMs=Math.min(240,Math.max(25,(c1+c2/3)/2)); return; }
+    }
+    // only one kind of mark so far: use the short gaps inside characters (about one dot long)
+    const gaps=this.gaps.slice().sort((a,b)=>a-b);
+    if(gaps.length>=2){ const g=gaps.slice(0,Math.max(1,Math.ceil(gaps.length/3))); const gm=g[Math.floor(g.length/2)];
+      const m=marks.reduce((p,q)=>p+q,0)/marks.length; this.dotMs=Math.min(240,Math.max(25, m>2*gm? gm : (m+gm)/2)); }
+  }
+  decode(ev, tail=0){
+    const dot=this.dotMs; let out='', code='';
+    const flush=()=>{ if(code){ out+=REV[code]||'?'; code=''; } };
+    for(const [on,d] of ev){ if(on) code += d<2*dot?'.':'-'; else if(d>=5*dot){ flush(); out+=' '; } else if(d>=2.2*dot) flush(); }
+    if(tail>=2.2*dot) flush(); if(tail>=5.5*dot && !out.endsWith(' ')) out+=' ';
+    return out;
+  }
+  render(tail){ const t=(this.base+this.decode(this.ev,tail)).replace(/ +/g,' '); if(t!==this.text){ this.text=t; this.onText && this.onText(t); } }
   get wpm(){ return Math.round(1200/this.dotMs); }
-  clear(){ this.text=''; this.code=''; this.onText && this.onText(''); }
+  clear(){ this.ev=[]; this.base=''; this.text=''; this.onText && this.onText(''); }
 }
