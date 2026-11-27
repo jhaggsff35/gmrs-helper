@@ -8,6 +8,10 @@
   "orientation": "portrait",
   "background_color": "#0C1016",
   "theme_color": "#0C1016",
+  "shortcuts": [
+    {"name": "Comms check", "short_name": "Comms", "description": "One-tap comms plan check with countdown", "url": "./index.html#/comms/quick", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "Radio check log", "short_name": "Check log", "url": "./index.html#/checklog", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"}]}
+  ],
   "icons": [
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},

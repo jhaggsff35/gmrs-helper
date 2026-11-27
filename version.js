@@ -1,2 +1,2 @@
-export const APP_VERSION='1.0.0';
-export const SEED_VERSION='4cf864e203';
+export const APP_VERSION='1.1.0';
+export const SEED_VERSION='055dbdfb87';

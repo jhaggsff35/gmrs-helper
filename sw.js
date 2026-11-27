@@ -1,8 +1,9 @@
 // GMRS Helper service worker — caches the whole app (including manuals) for offline use.
-const VERSION = 'd327b45ba0';
+const VERSION = '7b68e3dcf4';
 const CACHE = 'gmrs-' + VERSION;
-const FILES = [["./", "97dbefeca8ef"], ["./app.js", "bb683c5ae505"], ["./db.js", "fcfb13a67f7b"], ["./icons/apple-touch-icon.png", "1776d9d737b3"], ["./icons/favicon-32.png", "91823b8fde87"], ["./icons/icon-192.png", "f79927b86151"], ["./icons/icon-512.png", "0cdccdd198bb"], ["./index.html", "97dbefeca8ef"], ["./lib.js", "8e8c75765666"], ["./manifest.webmanifest", "52fbd55710d9"], ["./robots.txt", "331ea9090db0"], ["./seed/data.gmrs.json", "4cf864e203a4"], ["./seed/manuals/seed-baofeng-dm-32uv/267ccccd-bb38-53c7-a5da-c6ec204fe61b.pdf", "092d6f1ff237"], ["./seed/manuals/seed-baofeng-uv-28-plus/3eb821a7-fd7e-5687-989a-7966d2c775f1.pdf", "23682eec5b0c"], ["./seed/manuals/seed-baofeng-uv-32/82595bd7-ce99-58c8-a639-3d0de5d6687e.img", "013b67880e3c"], ["./seed/manuals/seed-baofeng-uv-32/878c628d-7fe1-5056-bddb-06387f6a3a77.pdf", "c77f9038b3e7"], ["./seed/manuals/seed-baofeng-uv-5r/4853b833-29b7-572d-b7f7-43bb8ff8b282.pdf", "a9ede1ccf1df"], ["./seed/manuals/seed-baofeng-uv-5r-mini/e05021a4-d6f4-541e-bc68-a83a875d8b3f.pdf", "7f43a5eb140f"], ["./seed/manuals/seed-wouxun-kg-uv9px/63d1732c-3e91-5da1-b5ef-2602b20cbb3c.pdf", "b0d2b27fed12"], ["./seed/manuals/seed-wouxun-kg-uv9px/a330ce55-cc66-5406-a4b2-50ffc1a7c454.pdf", "c9e8b063b130"], ["./styles.css", "6c4da11b8789"], ["./vendor/jszip.min.js", "7f839b2d4688"], ["./vendor/pdfjs/pdf.min.mjs", "44ec6f011027"], ["./vendor/pdfjs/pdf.worker.min.mjs", "bd88805178a2"], ["./version.js", "fa6d4c0fbd39"]]; // [url, hash]
+const FILES = [["./", "644b0e84660f"], ["./app.js", "c512d6f2f759"], ["./db.js", "fcfb13a67f7b"], ["./features.js", "b80a0806190d"], ["./icons/apple-touch-icon.png", "1776d9d737b3"], ["./icons/favicon-32.png", "91823b8fde87"], ["./icons/icon-192.png", "f79927b86151"], ["./icons/icon-512.png", "0cdccdd198bb"], ["./index.html", "644b0e84660f"], ["./lib.js", "8e8c75765666"], ["./manifest.webmanifest", "2aafd64d45ca"], ["./morse.js", "26f59071caf5"], ["./robots.txt", "331ea9090db0"], ["./seed/data.gmrs.json", "055dbdfb87f2"], ["./seed/manuals/seed-baofeng-dm-32uv/267ccccd-bb38-53c7-a5da-c6ec204fe61b.pdf", "092d6f1ff237"], ["./seed/manuals/seed-baofeng-uv-28-plus/3eb821a7-fd7e-5687-989a-7966d2c775f1.pdf", "23682eec5b0c"], ["./seed/manuals/seed-baofeng-uv-32/35dd3f7b-104d-506a-b599-f961087f4321.csv", "d3bcfd866de1"], ["./seed/manuals/seed-baofeng-uv-32/878c628d-7fe1-5056-bddb-06387f6a3a77.pdf", "c77f9038b3e7"], ["./seed/manuals/seed-baofeng-uv-32/f927beac-4578-5691-a928-474b4fe13e12.img", "46b4e9da267a"], ["./seed/manuals/seed-baofeng-uv-5r/4853b833-29b7-572d-b7f7-43bb8ff8b282.pdf", "a9ede1ccf1df"], ["./seed/manuals/seed-baofeng-uv-5r/bbb55e92-1503-5969-ad11-fb7037c30101.csv", "3f4215905901"], ["./seed/manuals/seed-baofeng-uv-5r-mini/c91b08a2-8bb3-51c9-a145-42d1c5a499a5.csv", "93d39f03adbd"], ["./seed/manuals/seed-baofeng-uv-5r-mini/e05021a4-d6f4-541e-bc68-a83a875d8b3f.pdf", "7f43a5eb140f"], ["./seed/manuals/seed-wouxun-kg-uv9px/63d1732c-3e91-5da1-b5ef-2602b20cbb3c.pdf", "b0d2b27fed12"], ["./seed/manuals/seed-wouxun-kg-uv9px/a330ce55-cc66-5406-a4b2-50ffc1a7c454.pdf", "c9e8b063b130"], ["./seed/manuals/seed-wouxun-kg-uv9px/db869808-be7b-5a01-b918-042082b443a6.csv", "a99f2fd17301"], ["./styles.css", "175e71b0a896"], ["./vendor/jszip.min.js", "7f839b2d4688"], ["./vendor/leaflet/leaflet.css", "a78371028241"], ["./vendor/leaflet/leaflet.js", "db49d009c841"], ["./vendor/pdfjs/pdf.min.mjs", "44ec6f011027"], ["./vendor/pdfjs/pdf.worker.min.mjs", "bd88805178a2"], ["./version.js", "5aa6e99dab0b"]]; // [url, hash]
 const MANIFEST_KEY = '__gmrs_manifest__';
+const TILE_CACHE = 'tiles-gmrs-v1'; // not prefixed gmrs- so app updates keep the offline map
 
 async function broadcast(msg){ const cs = await self.clients.matchAll({includeUncontrolled:true, type:'window'}); cs.forEach(c=>c.postMessage(msg)); }
 
@@ -56,7 +57,18 @@ self.addEventListener('message', async e => {
 
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
-  const url = new URL(req.url); if (url.origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (url.hostname === 'basemap.nationalmap.gov') {
+    // Map tiles: saved offline area first, then network (and keep what was viewed, so recent panning works offline too).
+    e.respondWith((async () => {
+      const tc = await caches.open(TILE_CACHE);
+      const hit = await tc.match(req.url); if (hit) return hit;
+      try { const r = await fetch(req); if (r.ok) { const n = (await tc.keys()).length; if (n < 4000) tc.put(req.url, r.clone()); } return r; }
+      catch (err) { return new Response('', {status:504}); }
+    })());
+    return;
+  }
+  if (url.origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (req.mode === 'navigate') {

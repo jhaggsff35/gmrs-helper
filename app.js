@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import * as L from './lib.js';
 import { APP_VERSION, SEED_VERSION } from './version.js';
+import { install as installFeatures, MIGRATIONS } from './features.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -157,7 +158,7 @@ const chFilter={};      // per radio {q, f, all}
 route(/^\/?$|^\/radios$/, async()=>{
   setChrome({title:'My Radios', tab:'radios', actions:`<a class="btn small primary" href="#/radio-edit/new">+ Add</a>`});
   const radios=await radiosWithCounts();
-  view.innerHTML = `<div class="btns"><button class="btn" id="impCsv">Import CHIRP / CSV</button></div>` + (radios.length ? radios.map(r=>`
+  view.innerHTML = `<a class="btn primary block" id="openComms" href="#/comms" style="margin:0 0 10px">Open comms plan</a><div class="btns"><button class="btn" id="impCsv">Import CHIRP / CSV</button></div>` + (radios.length ? radios.map(r=>`
     <a class="card row" href="#/radio/${encodeURIComponent(r.uuid)}" data-radio="${esc(r.uuid)}">
       ${r.photo?`<img class="thumb" data-photo="${esc(r.photo)}" alt="">`:''}
       <div class="grow"><h2>${esc(r.name)}</h2>
@@ -165,6 +166,8 @@ route(/^\/?$|^\/radios$/, async()=>{
       <div style="margin-top:6px"><span class="pill">${r._ch} channels</span><span class="pill">${r._man} manual${r._man===1?'':'s'}</span></div></div>
       <span class="muted" style="font-size:22px">›</span></a>`).join('') : `<div class="empty">No radios yet. Tap <b>+ Add</b> to add one.</div>`);
   view.querySelectorAll('img[data-photo]').forEach(async img=>{ try{ img.src=URL.createObjectURL(await fileBlob(img.dataset.photo)); }catch{} });
+  view.insertAdjacentHTML('beforeend', `<p class="muted small">One tap from here, or add a Comms plan shortcut to your Home Screen (open <b>Comms plan</b> in Safari → Share → Add to Home Screen).</p>
+    <a class="fab" href="#/comms/quick" id="fab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Comms plan</a>`);
   $('#impCsv').onclick=()=>startCsvImport(null);
 });
 
@@ -172,7 +175,10 @@ route(/^\/radio\/(.+)$/, async(m)=>{
   const ru=decodeURIComponent(m[1]); const r=await db.get('radios', ru);
   if(!r){ location.hash='#/radios'; return; }
   setChrome({title:r.name, back:'#/radios', tab:'radios', actions:`<a class="btn small" href="#/radio-edit/${encodeURIComponent(ru)}">Edit</a>`});
-  const [chans, mans] = await Promise.all([channelsFor(ru), db.byIndex('manuals','radioUuid',ru)]);
+  const [chans, allMans] = await Promise.all([channelsFor(ru), db.byIndex('manuals','radioUuid',ru)]);
+  const isChirp = x => /\.(csv|img|chirp)$/i.test(x.storedPath||'') || /\.(csv|img)$/i.test(x.displayName||'');
+  const mans = allMans.filter(x=>!isChirp(x)), chirps = allMans.filter(isChirp);
+  const chirpBlobs = {}; await Promise.all(chirps.map(async x=>{ try{ chirpBlobs[x.uuid]=await fileBlob(x.storedPath); }catch{} }));
   const st = chFilter[ru] ||= {q:'', f:'all', all:false};
   view.innerHTML = `
   <div class="card">
@@ -185,6 +191,13 @@ route(/^\/radio\/(.+)$/, async(m)=>{
     ${mans.length? mans.map(x=>`<a class="row" style="padding:8px 0;border-bottom:1px solid var(--outline);color:inherit;text-decoration:none" href="#/manual/${encodeURIComponent(x.uuid)}">
       <span style="font-size:22px">${/pdf/.test(x.mimeType)?'📄':'🗂️'}</span><span class="grow">${esc(x.displayName)}<br><span class="muted small">${fmtBytes(x.sizeBytes||0)}</span></span><span class="muted">›</span></a>`).join('') : '<div class="muted">No manuals yet.</div>'}
     <button class="btn block" id="addMan">+ Add manual (PDF or file)</button>
+  </div>
+  <div class="card"><h3>CHIRP files</h3>
+    ${chirps.length ? chirps.map(x=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--outline)">
+      <span style="font-size:20px">${/\.img$/i.test(x.storedPath)?'💾':'📑'}</span><span class="grow small"><b>${esc(x.displayName)}</b><br><span class="muted">${/\.img$/i.test(x.storedPath)?'CHIRP radio image — open in CHIRP':'CHIRP CSV'} · ${fmtBytes(x.sizeBytes||0)}</span></span>
+      <button class="btn small" data-dl="${esc(x.uuid)}" ${chirpBlobs[x.uuid]?'':'disabled'}>Download</button></div>`).join('') : '<div class="muted small">No CHIRP files attached.</div>'}
+    <button class="btn block" id="exp2" ${chans.length?'':'disabled'}>Download current channels (CHIRP CSV)</button>
+    <p class="muted small" style="margin:6px 0 0">“Current channels” includes any edits you made in this app.</p>
   </div>
   <div class="card"><h3>Channels (${chans.length})</h3>
     <div class="btns"><button class="btn" id="imp">Import CSV</button><button class="btn" id="exp" ${chans.length?'':'disabled'}>Export CHIRP CSV</button><a class="btn" href="#/channel/${encodeURIComponent(ru)}/new">+ Channel</a></div>
@@ -221,7 +234,9 @@ route(/^\/radio\/(.+)$/, async(m)=>{
     $('#chips').onclick=e=>{ const b=e.target.closest('.chip'); if(!b) return; st.f=b.dataset.f; st.all=false; $('#chips').querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b)); renderList(); };
   }
   $('#imp').onclick=()=>startCsvImport(ru);
-  $('#exp').onclick=()=>{ const csv=L.exportChirp(chans); saveBlob(new Blob([csv],{type:'text/csv'}), r.name.replace(/[^\w\- ]+/g,'').replace(/\s+/g,'_')+'_chirp.csv'); };
+  const expCur=()=>{ const csv=L.exportChirp(chans); saveBlob(new Blob([csv],{type:'text/csv'}), r.name.replace(/[^\w\- ]+/g,'').replace(/\s+/g,'_')+'_chirp.csv'); };
+  $('#exp').onclick=expCur; $('#exp2').onclick=expCur;
+  view.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{ const x=chirps.find(y=>y.uuid===b.dataset.dl); const bl=chirpBlobs[x.uuid]; if(bl) saveBlob(new Blob([bl],{type:/\.img$/i.test(x.storedPath)?'application/octet-stream':'text/csv'}), x.displayName); });
   $('#addMan').onclick=async()=>{
     const f=await pickFile(); if(!f) return;
     const mu=uuid(); const ext=(f.name.match(/\.[A-Za-z0-9]{1,6}$/)||[''])[0].toLowerCase();
@@ -277,11 +292,27 @@ route(/^\/channel\/([^/]+)\/(.+)$/, async(m)=>{
   view.innerHTML=`<div class="card"><div class="muted small">${esc(radio.name)} · TX ${L.fmtMhz(tx)} MHz · ${esc(L.toneLabel(c))}</div>
     <div class="grid2">${CH_FIELDS.slice(0,2).map(field).join('')}</div>${CH_FIELDS.slice(2).map(field).join('')}
     <datalist id="dl_ctcss">${L.CTCSS.map(t=>`<option value="${t}">`).join('')}</datalist><datalist id="dl_dcs">${L.DCS.map(t=>`<option value="${t}">`).join('')}</datalist>
+    <div id="across"></div>
     <button class="btn primary block" id="save">Save channel</button>${isNew?'':'<button class="btn danger block" id="del">Delete channel</button>'}</div>`;
+  // Same memory slot on other radios (e.g. CH 8 "8 RPT" on all four handhelds)
+  const others=[];
+  if(!isNew && c.location!=null){
+    for(const r2 of await db.all('radios')){ if(r2.uuid===ru) continue;
+      const m2=(await db.byIndex('channels','radioUuid',r2.uuid)).find(x=>x.location===c.location);
+      if(m2) others.push({radio:r2, ch:m2, same: L.normName(m2.name)===L.normName(c.name) || L.channelsMatch(m2,c)}); }
+  }
+  if(others.length) $('#across').innerHTML=`<div class="card" style="background:var(--surface2);margin:12px 0 0"><h3>Also change CH ${c.location} on</h3>
+    ${others.map((o,i)=>`<label class="row small" style="padding:4px 0"><input type="checkbox" style="width:auto" data-o="${i}" ${o.same?'checked':''}> ${esc(o.radio.name)} <span class="muted">· ${esc(o.ch.name||'(no name)')} ${L.fmtMhz(o.ch.frequencyMhz)}</span></label>`).join('')}
+    <div class="muted small">Only the fields you change here are copied. Other settings on those radios stay the same.</div></div>`;
+  const before={...c};
   $('#save').onclick=async()=>{
     for(const [k,,t] of CH_FIELDS){ const v=$('#f_'+k).value.trim(); c[k]= k==='location'?L.parseIntish(v) : (k==='frequencyMhz'||k==='offsetMhz')?L.parseMhz(v) : v; }
     if(c.frequencyMhz==null && !c.name){ toast('Enter a frequency or a name'); return; }
-    if(isNew) delete c.id; await db.put('channels', c); toast('Channel saved'); location.hash='#/radio/'+m[1];
+    if(isNew) delete c.id; await db.put('channels', c);
+    const changed=CH_FIELDS.map(f=>f[0]).filter(k=>k!=='location' && before[k]!==c[k]);
+    let n=0;
+    for(const cb of view.querySelectorAll('#across input[data-o]:checked')){ const o=others[Number(cb.dataset.o)]; const upd={...o.ch}; changed.forEach(k=>upd[k]=c[k]); await db.put('channels', upd); n++; }
+    toast(n?`Saved on this radio and ${n} other${n>1?'s':''}`:'Channel saved'); location.hash='#/radio/'+m[1];
   };
   if(!isNew) $('#del').onclick=async()=>{ if(!confirm('Delete this channel?')) return; await db.del('channels', c.id); toast('Deleted'); location.hash='#/radio/'+m[1]; };
 });
@@ -424,35 +455,6 @@ route(/^\/repeater\/(.+)$/, async(m)=>{
 });
 
 // ---- Reference ----
-let refTab='channels';
-route(/^\/reference$/, async()=>{
-  setChrome({title:'GMRS Reference', tab:'reference'});
-  const notes=await db.all('notes');
-  const tabs=[['channels','Channels'],['tones','CTCSS / DCS'],['rules','Rules'],['notes','My notes']];
-  const body = {
-    channels: `<div class="card" style="padding:6px 10px"><table class="ref"><tr><th>Ch</th><th>MHz</th><th>Max W</th><th>BW</th><th>Use</th></tr>
-      ${L.GMRS.map(g=>`<tr><td><b>${g.number}</b></td><td style="color:var(--accent)">${g.f.toFixed(4)}</td><td>${g.w}</td><td>${g.bw}</td><td class="small">${g.kind}</td></tr>`).join('')}</table>
-      <p class="muted small">1–7: up to 5 W · 8–14: 0.5 W, no repeaters · 15–22: up to 50 W, repeater outputs · 15R–22R: repeater inputs (+5 MHz).</p></div>`,
-    tones: `<div class="card"><h3>CTCSS tones (Hz)</h3><div class="tones">${L.CTCSS.map(t=>`<span>${t}</span>`).join('')}</div></div>
-      <div class="card"><h3>DCS codes</h3><div class="tones">${L.DCS.map(t=>`<span>${t}</span>`).join('')}</div></div>`,
-    rules: `<div class="card"><pre class="rules">${esc(L.RULES)}</pre></div>`,
-    notes: `${notes.map(n=>`<div class="card"><div class="row"><h2 class="grow">${esc(n.title)}</h2><button class="btn small" data-edit="${esc(n.uuid)}">Edit</button></div><p class="small" style="white-space:pre-wrap">${esc(n.body)}</p></div>`).join('') || '<div class="empty">No notes yet.</div>'}
-      <button class="btn primary block" data-edit="new">+ Add note</button>`
-  };
-  view.innerHTML=`<div class="chips" id="rt">${tabs.map(([k,l])=>`<button class="chip ${refTab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${body[refTab]}`;
-  $('#rt').onclick=e=>{ const b=e.target.closest('.chip'); if(b){ refTab=b.dataset.t; render(); } };
-  view.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>location.hash='#/note/'+b.dataset.edit);
-});
-route(/^\/note\/(.+)$/, async(m)=>{
-  const id=decodeURIComponent(m[1]); const isNew=id==='new';
-  const n = isNew ? {uuid:uuid(),title:'',body:''} : await db.get('notes',id); if(!n){ location.hash='#/reference'; return; }
-  setChrome({title:isNew?'New note':'Edit note', back:'#/reference'});
-  view.innerHTML=`<div class="card"><label class="f">Title</label><input id="t" value="${esc(n.title)}"><label class="f">Note</label><textarea id="b" style="min-height:200px">${esc(n.body)}</textarea>
-  <button class="btn primary block" id="save">Save</button>${isNew?'':'<button class="btn danger block" id="del">Delete</button>'}</div>`;
-  $('#save').onclick=async()=>{ n.title=$('#t').value.trim()||'Note'; n.body=$('#b').value; n.updatedAt=now(); await db.put('notes',n); location.hash='#/reference'; };
-  if(!isNew) $('#del').onclick=async()=>{ if(confirm('Delete this note?')){ await db.del('notes',n.uuid); location.hash='#/reference'; } };
-});
-
 // ---- Backup ----
 let preparedBackup=null;
 route(/^\/backup$/, async()=>{
@@ -460,6 +462,7 @@ route(/^\/backup$/, async()=>{
   const radios=await radiosWithCounts(); const chCount=radios.reduce((a,r)=>a+r._ch,0);
   let est=''; try{ const e=await navigator.storage.estimate(); est=`Using ${fmtBytes(e.usage||0)} of storage.`; }catch{}
   view.innerHTML=`
+  <a class="card row" href="#/share"><div class="grow"><h2>Share with group</h2><div class="muted small">Send your comms plan, gear list, channels or check log as a small .gmrs file — or import one you received.</div></div><span class="muted" style="font-size:22px">›</span></a>
   <div class="card"><h3>Offline</h3><div id="offl" class="small">Checking…</div><div class="progress" id="offbar" hidden><i></i></div></div>
   <div class="card"><h3>Back up / share my data</h3>
     <p class="small muted" style="margin-top:0">Saves all ${radios.length} radios, ${chCount} channels, manuals, repeaters and notes in one <b>.gmrs.zip</b> file. It opens in this app or the Android GMRS Helper app.</p>
@@ -540,14 +543,21 @@ async function setupSW(){
   }catch(e){ console.warn('SW failed', e); }
 }
 
+installFeatures({route, setChrome, view, $, esc, uuid, toast, banner, pickFile, saveBlob, fileBlob, db, L, render, radiosWithCounts, channelsFor, fmtBytes, APP_VERSION});
+
 // ---------------- Boot ----------------
 (async function boot(){
   try{ navigator.storage?.persist?.(); }catch{}
   setupSW();
   try{
-    if(!(await db.getMeta('seeded'))){ view.innerHTML='<div class="empty">Loading radios…</div>'; const st=await loadSeed(false); toast(`Loaded ${st.radios} radios and ${st.channels} channels`, 3500); }
-    else if((await db.getMeta('seedVersion'))!==SEED_VERSION){
-      const b=banner(`<span class="grow">New radios/channels were added to the app.</span><button class="btn small primary" id="sm">Merge</button><button class="btn small" id="sx">Later</button>`);
+    if(!(await db.getMeta('seeded'))){ view.innerHTML='<div class="empty">Loading radios…</div>'; const st=await loadSeed(false); await db.setMeta('migrations', MIGRATIONS.map(x=>x.id)); toast(`Loaded ${st.radios} radios and ${st.channels} channels`, 3500); }
+    else {
+      const done = (await db.getMeta('migrations')) || [];
+      for(const mg of MIGRATIONS){ if(done.includes(mg.id)) continue;
+        try{ const msg=await mg.run({db, L, fileBlob, SEED_VERSION}); done.push(mg.id); await db.setMeta('migrations', done); if(msg) toast(msg, 6000); }catch(e){ console.error('migration', mg.id, e); } }
+    }
+    if((await db.getMeta('seeded')) && (await db.getMeta('seedVersion'))!==SEED_VERSION){
+      const b=banner(`<span class="grow">New bundled data is available (CHIRP files / channels).</span><button class="btn small primary" id="sm">Merge</button><button class="btn small" id="sx">Later</button>`);
       $('#sm').onclick=async()=>{ const st=await loadSeed(false); banner(null); toast(statsMsg(st), 4000); render(); };
       $('#sx').onclick=async()=>{ await db.setMeta('seedVersion', SEED_VERSION); banner(null); };
     }
