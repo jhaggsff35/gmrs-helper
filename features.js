@@ -167,11 +167,12 @@ export function install(ctx){
   // ---------- Morse reference (03)
   route(/^\/ref\/morse$/, async()=>{
     setChrome({title:'Morse code', back:'#/reference', tab:'reference', actions:`<a class="toplink" href="#/ref/decode">Listen &amp; decode</a>`});
-    const cs=await getCallsign();
+    const cs=await getCallsign(); let radioMode=!!(await C.db.getMeta('morseRadio'));
     const cell=(k,code)=>`<button class="mcell" data-k="${k}"><b>${k}</b><span class="mcode">${M.pretty(code)}</span><span class="mplay">▶</span></button>`;
     page(`<div class="card"><label class="f" style="margin-top:0">Text to Morse</label><input id="mt" value="CQ DE ${esc(cs||'<CALLSIGN>')}" autocapitalize="characters">
       <div id="mout" class="mout"></div>
-      <div class="row" style="margin-top:8px"><label class="small muted">Speed <select id="wpm" style="width:auto;padding:6px">${[5,10,13,15,18,20,25].map(w=>`<option ${w===18?'selected':''}>${w}</option>`).join('')}</select> WPM</label><span class="grow"></span>
+      <label class="row small" style="margin-top:8px;gap:8px"><input type="checkbox" id="mradio" style="width:auto" ${radioMode?'checked':''}> Sending over a radio (lead-in tone for VOX, 15 WPM)</label>
+      <div class="row" style="margin-top:8px"><label class="small muted">Speed <select id="wpm" style="width:auto;padding:6px">${[5,10,13,15,18,20,25].map(w=>`<option ${w===(radioMode?15:18)?'selected':''}>${w}</option>`).join('')}</select> WPM</label><span class="grow"></span>
       <button class="btn primary small" id="mplay">▶ Play</button><button class="btn small" id="mflash">Flashlight</button></div>
       <div class="muted small" id="mnote"></div></div>
       <div class="mgrid">${Object.keys(M.MORSE).filter(k=>/[A-Z]/.test(k)).map(k=>cell(k,M.MORSE[k])).join('')}</div>
@@ -183,7 +184,8 @@ export function install(ctx){
       $('#mnote').textContent = /<[^>]+>/.test(t) ? 'Placeholders like <CALLSIGN> are skipped. Set your call sign in Rules and tips.' : ''; };
     upd(); $('#mt').oninput=upd;
     const wpm=()=>Number($('#wpm').value);
-    $('#mplay').onclick=()=>M.play(M.textToCode($('#mt').value),{wpm:wpm()});
+    $('#mradio').onchange=async()=>{ radioMode=$('#mradio').checked; await C.db.setMeta('morseRadio',radioMode); $('#wpm').value=radioMode?15:18; };
+    $('#mplay').onclick=()=>M.play(M.textToCode($('#mt').value),{wpm:wpm(), leadIn:radioMode});
     $('#mflash').onclick=async()=>{ const f=$('#flash'); f.hidden=false; f.onclick=()=>{ M.stop(); f.hidden=true; };
       await M.play(M.textToCode($('#mt').value),{wpm:Math.min(wpm(),10), onSym:on=>f.classList.toggle('on',on)}); f.hidden=true; };
     C.view.querySelectorAll('.mcell').forEach(b=>b.onclick=()=>{ const k=b.dataset.k; const code=M.PROSIGNS[k]&&k.length>1?M.PROSIGNS[k]:M.MORSE[k]; M.play([[code]],{wpm:wpm()}); });
@@ -193,25 +195,35 @@ export function install(ctx){
   route(/^\/ref\/decode$/, async()=>{
     setChrome({title:'Listen and decode', back:'#/ref/morse', tab:'reference'});
     page(`<div class="card"><div class="row"><span id="lstate" class="pill">Not listening</span><span class="grow"></span><button class="btn primary small" id="lgo">🎙 Start listening</button></div>
-      <div class="grid2" style="margin-top:10px"><div class="stat"><b id="ltone">—</b><span>Detected tone</span></div><div class="stat"><b id="lwpm">—</b><span>Estimated speed</span></div></div>
-      <div class="meter"><i id="lmeter"></i></div></div>
+      <div class="grid2" style="margin-top:10px"><div class="stat"><b id="ltone">—</b><span>Tone heard</span></div><div class="stat"><b id="lwpm">—</b><span>Estimated speed</span></div></div>
+      <div class="lmrow"><span class="lamp" id="llamp"></span><span class="small grow">Tone strength <b id="lsnr">—</b></span></div>
+      <div class="meter"><i id="lmeter"></i></div>
+      <div class="lmrow" style="margin-top:8px"><span class="small grow">Mic level <b id="lrms">—</b></span></div>
+      <div class="meter thin"><i id="lvol"></i></div>
+      <div class="muted small" style="margin-top:6px" id="lhint"></div></div>
       <div class="card"><h3>Decoded text</h3><div id="ltext" class="decoded">…</div>
       <label class="f">Sensitivity <span id="lsensv">68%</span></label><input type="range" id="lsens" min="10" max="95" value="68" style="padding:0">
-      <div class="btns"><button class="btn chipbtn on" id="lauto">Auto tone</button><button class="btn chipbtn" id="llock">Lock 700 Hz</button></div>
+      <div class="btns"><button class="btn chipbtn on" id="lauto">Auto tone</button><button class="btn chipbtn" id="llock">Lock this tone</button></div>
       <div class="btns"><button class="btn" id="lclear">Clear</button><button class="btn" id="lcopy">Copy</button></div>
-      <p class="muted small">Hold the phone near the radio speaker. Works best with a clean tone (CW or a Morse app). Your iPhone will ask for microphone permission; audio never leaves the phone.</p></div>`);
-    let auto=true;
+      <p class="muted small">Hold the phone 5–30 cm from the radio speaker with the volume about half way. The lamp should flash with each dot and dash. Auto tone finds tones from 400–1200 Hz; speed is learned in the first few letters. Your iPhone will ask for microphone permission; audio never leaves the phone.</p>
+      <p class="muted small" id="lproc"></p></div>`);
     const sens=()=>Number($('#lsens').value)/100;
     $('#lsens').oninput=()=>{ $('#lsensv').textContent=$('#lsens').value+'%'; if(mic.dec) mic.dec.sens=sens(); };
-    $('#lauto').onclick=()=>{ auto=true; $('#lauto').classList.add('on'); $('#llock').classList.remove('on'); };
-    $('#llock').onclick=()=>{ auto=false; $('#llock').classList.add('on'); $('#lauto').classList.remove('on'); if(mic.dec) mic.dec.setFreq(700); $('#ltone').textContent='700 Hz'; };
+    $('#lauto').onclick=()=>{ mic.dec?.setAuto(true); $('#lauto').classList.add('on'); $('#llock').classList.remove('on'); };
+    $('#llock').onclick=()=>{ if(!mic.dec){ toast('Start listening first'); return; } mic.dec.setFreq(mic.dec.freq,true); $('#llock').classList.add('on'); $('#lauto').classList.remove('on'); toast('Locked to '+mic.dec.freq+' Hz'); };
     $('#lclear').onclick=()=>{ mic.dec?.clear(); $('#ltext').textContent='…'; };
     $('#lcopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#ltext').textContent); toast('Copied'); }catch{ toast('Copy not allowed here'); } };
     $('#lgo').onclick=async()=>{
-      if(mic.stream){ stopMic(); $('#lgo').textContent='🎙 Start listening'; $('#lstate').textContent='Not listening'; $('#lstate').classList.remove('live'); return; }
-      try{ await startMic({sens:sens(), getAuto:()=>auto, onText:t=>{ $('#ltext').textContent=t||'…'; },
-            onStat:(f,w,lvl)=>{ $('#ltone').textContent=Math.round(f)+' Hz'; $('#lwpm').textContent=w+' WPM'; $('#lmeter').style.width=Math.min(100,lvl*100)+'%'; }});
+      if(mic.stream){ stopMic(); $('#lgo').textContent='🎙 Start listening'; $('#lstate').textContent='Not listening'; $('#lstate').classList.remove('live'); $('#llamp').classList.remove('on'); return; }
+      try{ await startMic({sens:sens(), auto:$('#lauto').classList.contains('on'), onText:t=>{ $('#ltext').textContent=t||'…'; },
+            onStat:d=>{ const el=document.getElementById('ltone'); if(!el) return;
+              el.textContent=d.freq+' Hz'+(d.auto?'':' 🔒'); $('#lwpm').textContent=d.wpm+' WPM';
+              $('#lsnr').textContent=Math.max(0,Math.round(d.snr))+' dB'; $('#lmeter').style.width=Math.min(100,Math.max(0,d.snr/30*100))+'%';
+              $('#lrms').textContent=Math.round(d.rms)+' dB'; $('#lvol').style.width=Math.min(100,Math.max(0,(d.rms+70)/60*100))+'%';
+              $('#llamp').classList.toggle('on',d.on);
+              $('#lhint').textContent = d.rms<-62 ? 'Very quiet — turn the radio up or move the phone closer.' : d.rms>-8 ? 'Very loud — turn the radio down a little.' : d.snr<6 ? 'Listening for a tone…' : ''; }});
         $('#lgo').textContent='■ Stop'; $('#lstate').textContent='Listening'; $('#lstate').classList.add('live');
+        $('#lproc').textContent=mic.procNote||'';
       }catch(e){ toast(e.name==='NotAllowedError'?'Microphone permission was denied. Allow it in Settings → Safari → Microphone.':'Microphone not available: '+e.message, 6000); }
     };
   });
@@ -627,21 +639,23 @@ async function diffUpdate(doc){
 }
 
 // ---------------------------------------------------------------- microphone Morse decoder
-const mic={stream:null,ctx:null,node:null,dec:null,an:null,timer:null};
-async function startMic({sens,getAuto,onText,onStat}){
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  const ctx=M.audioCtx(); const src=ctx.createMediaStreamSource(stream);
-  const dec=new M.MorseDecoder(ctx.sampleRate,{freq:700,sensitivity:sens,onText});
-  const an=ctx.createAnalyser(); an.fftSize=4096; src.connect(an);
+const mic={stream:null,ctx:null,node:null,dec:null,timer:null,procNote:''};
+async function startMic({sens,auto=true,onText,onStat}){
+  // Ask iOS for the raw mic: no echo cancellation, noise suppression or auto gain (they smear and duck tones).
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}}); }
+  catch(e){ if(e.name==='NotAllowedError'||e.name==='SecurityError') throw e; stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+  const st=stream.getAudioTracks()[0]?.getSettings?.()||{};
+  const on=['echoCancellation','noiseSuppression','autoGainControl'].filter(k=>st[k]===true);
+  mic.procNote = on.length ? `Note: this browser kept ${on.join(', ')} on; the decoder copes, but results may vary.` : '';
+  const ctx=M.audioCtx(); if(ctx.state==='suspended') await ctx.resume().catch(()=>{});
+  const src=ctx.createMediaStreamSource(stream);
+  const dec=new M.MorseDecoder(ctx.sampleRate,{freq:700,sensitivity:sens,onText,auto});
   const node=ctx.createScriptProcessor(2048,1,1); node.onaudioprocess=e=>dec.process(e.inputBuffer.getChannelData(0));
   const sink=ctx.createGain(); sink.gain.value=0; src.connect(node); node.connect(sink); sink.connect(ctx.destination);
-  const bins=new Float32Array(an.frequencyBinCount);
-  mic.timer=setInterval(()=>{ an.getFloatFrequencyData(bins); if(getAuto()){ let best=-1,bv=-Infinity; const hz=ctx.sampleRate/an.fftSize;
-      for(let i=Math.floor(300/hz);i<Math.ceil(1500/hz);i++) if(bins[i]>bv){bv=bins[i];best=i;}
-      if(bv>-75 && Math.abs(best*hz-dec.freq)>25) dec.setFreq(best*hz); }
-    onStat(dec.freq, dec.wpm||0, dec.peak>0?Math.min(1,dec.level/(dec.peak||1)):0); }, 250);
-  Object.assign(mic,{stream,ctx,node,dec,an,src,sink});
+  mic.timer=setInterval(()=>onStat({freq:dec.freq, auto:dec.auto, wpm:dec.wpm||0, snr:dec.snrDb, rms:dec.rmsDb, on:dec.on}), 100);
+  Object.assign(mic,{stream,ctx,node,dec,src,sink});
 }
-function stopMic(){ if(!mic.stream) return; clearInterval(mic.timer); try{ mic.node.disconnect(); mic.src.disconnect(); mic.sink.disconnect(); }catch{} mic.stream.getTracks().forEach(t=>t.stop()); Object.assign(mic,{stream:null,node:null,dec:null,an:null,timer:null}); }
+function stopMic(){ if(!mic.stream) return; clearInterval(mic.timer); try{ mic.node.disconnect(); mic.src.disconnect(); mic.sink.disconnect(); }catch{} mic.stream.getTracks().forEach(t=>t.stop()); Object.assign(mic,{stream:null,node:null,dec:null,timer:null}); }
 
 window.__morse = M;

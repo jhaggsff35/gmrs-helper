@@ -160,3 +160,7 @@ canvas.mini{width:100%;height:auto;border-radius:10px;display:block}
   body[data-print="sticker"] #pcard .psch{font-size:9pt;min-width:.45in}
 }
 select{-webkit-appearance:none;appearance:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239AA7B5' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:32px;color:var(--text)}
+.lmrow{display:flex;align-items:center;gap:8px;margin-top:10px}
+.lamp{width:14px;height:14px;border-radius:50%;background:var(--surface2);border:1px solid var(--outline);flex:none;transition:background .05s}
+.lamp.on{background:#8BE0A4;box-shadow:0 0 10px #8BE0A4}
+.meter.thin{height:5px;margin-top:4px}.meter.thin i{background:#8EC5FF}
