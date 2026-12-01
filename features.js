@@ -1,6 +1,7 @@
 // GMRS Helper 1.1 features: Reference hub, Morse, comms plan, quick comms, check log + offline map,
 // gear checklist, printable channel card, share-with-group (.gmrs) and data migrations.
 import * as M from './morse.js';
+import { installGrid } from './gridui.js';
 
 // ---------------------------------------------------------------- migrations
 const OLD_UV32_IMG = 'manuals/seed-baofeng-uv-32/82595bd7-ce99-58c8-a639-3d0de5d6687e.img';
@@ -52,6 +53,7 @@ const ICON = {
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".8" fill="currentColor" stroke="none"/>',
   plan:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   log:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  gridc:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
   map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   gear:'<path d="M4 6h16M4 12h16M4 18h10"/><path d="m16 17 2 2 3-4"/>',
   card:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h6M7 14h10"/>',
@@ -94,6 +96,7 @@ let wake=null; async function keepAwake(){ try{ wake=await navigator.wakeLock?.r
 export function install(ctx){
   C=ctx; const {setChrome, $, esc, toast} = ctx;
   const route=(re,fn)=>ctx.route(re, async m=>{ timers.forEach(clearInterval); timers=[]; M.stop(); stopMic(); releaseWake(); return fn(m); });
+  installGrid({...ctx, route});
   const page = (html) => { C.view.innerHTML = html; };
 
   // ---------- Reference landing (01)
@@ -107,6 +110,7 @@ export function install(ctx){
       ${item('#/ref/tones','wave','Tones',`CTCSS and DCS lists. Marked as used: ${used.map(t=>`<span class="tonepill">${t}</span>`).join(' ')}`)}
       ${item('#/ref/emergency','warn','Emergency frequencies','GMRS/FRS, MURS, CB, ham calling, marine, and NOAA — marked by license.')}
       ${item('#/ref/morse','morse','Morse code','A–Z, 0–9 and prosigns, with tap-to-hear and listen-to-text.')}
+      ${item('#/grid','gridc','Grid code','Row-and-column beep code (HECLA GHOST grid) — send, listen, tap, or text.')}
       ${item('#/ref/rules','info','Rules and tips',`ID every 15 minutes. Call sign ${esc(cs||'<CALLSIGN>')}.`)}
       <h3 class="sect">Field tools</h3>
       ${item('#/comms','plan','Comms plan','Primary CH 8, secondary CH 1, tertiary CH 28 and check-in times.')}
