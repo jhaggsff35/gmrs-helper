@@ -1,7 +1,7 @@
 {
   "format": "gmrs-helper-bundle",
   "version": 1,
-  "exportedAt": "2026-11-27T12:00:00Z",
+  "exportedAt": "2026-12-02T17:00:00Z",
   "radios": [
     {
       "uuid": "seed-retevis-rt97",
@@ -126,8 +126,8 @@
           "frequencyMhz": 462.675,
           "duplex": "+",
           "offsetMhz": 5.0,
-          "toneMode": "",
-          "txToneHz": "88.5",
+          "toneMode": "Tone",
+          "txToneHz": "110.9",
           "rxToneHz": "88.5",
           "dtcsCode": "023",
           "dtcsPolarity": "NN",
@@ -1784,10 +1784,10 @@
         },
         {
           "uuid": "bbb55e92-1503-5969-ad11-fb7037c30101",
-          "displayName": "Baofeng_UV-5R_ch8-110.9.csv",
+          "displayName": "Baofeng_UV-5R_ch6-ch8-110.9.csv",
           "storedPath": "manuals/seed-baofeng-uv-5r/bbb55e92-1503-5969-ad11-fb7037c30101.csv",
           "mimeType": "text/csv",
-          "sizeBytes": 8128
+          "sizeBytes": 8133
         }
       ]
     },
@@ -1902,8 +1902,8 @@
           "frequencyMhz": 462.675,
           "duplex": "+",
           "offsetMhz": 5.0,
-          "toneMode": "",
-          "txToneHz": "88.5",
+          "toneMode": "Tone",
+          "txToneHz": "110.9",
           "rxToneHz": "88.5",
           "dtcsCode": "023",
           "dtcsPolarity": "NN",
@@ -16062,10 +16062,10 @@
         },
         {
           "uuid": "c91b08a2-8bb3-51c9-a145-42d1c5a499a5",
-          "displayName": "Baofeng_UV-5R-Mini_ch8-110.9.csv",
+          "displayName": "Baofeng_UV-5R-Mini_ch6-ch8-110.9.csv",
           "storedPath": "manuals/seed-baofeng-uv-5r-mini/c91b08a2-8bb3-51c9-a145-42d1c5a499a5.csv",
           "mimeType": "text/csv",
-          "sizeBytes": 67733
+          "sizeBytes": 67738
         }
       ]
     },
@@ -16076,7 +16076,7 @@
       "type": "handheld",
       "callsign": "",
       "serial": "",
-      "notes": "Baofeng UV-28 Plus (GPS, Bluetooth programming, 1000 channels). Model name assumed from “UV-28 Plus”. Official user manual is attached.",
+      "notes": "Baofeng UV-28 Plus (GPS, Bluetooth programming, 1000 channels). Model name assumed from \u201cUV-28 Plus\u201d. Official user manual is attached.",
       "photo": null,
       "channels": [],
       "manuals": [
@@ -16200,8 +16200,8 @@
           "frequencyMhz": 462.675,
           "duplex": "+",
           "offsetMhz": 5.0,
-          "toneMode": "",
-          "txToneHz": "88.5",
+          "toneMode": "Tone",
+          "txToneHz": "110.9",
           "rxToneHz": "88.5",
           "dtcsCode": "023",
           "dtcsPolarity": "NN",
@@ -30360,17 +30360,17 @@
         },
         {
           "uuid": "f927beac-4578-5691-a928-474b4fe13e12",
-          "displayName": "Baofeng_UV-32_ch8-110.9.img",
+          "displayName": "Baofeng_UV-32_ch6-ch8-110.9.img",
           "storedPath": "manuals/seed-baofeng-uv-32/f927beac-4578-5691-a928-474b4fe13e12.img",
           "mimeType": "application/octet-stream",
           "sizeBytes": 33849
         },
         {
           "uuid": "35dd3f7b-104d-506a-b599-f961087f4321",
-          "displayName": "Baofeng_UV-32_ch8-110.9.csv",
+          "displayName": "Baofeng_UV-32_ch6-ch8-110.9.csv",
           "storedPath": "manuals/seed-baofeng-uv-32/35dd3f7b-104d-506a-b599-f961087f4321.csv",
           "mimeType": "text/csv",
-          "sizeBytes": 67733
+          "sizeBytes": 67738
         }
       ]
     },
@@ -30381,7 +30381,7 @@
       "type": "handheld",
       "callsign": "",
       "serial": "",
-      "notes": "Model name assumed: listed as “UV-32DMV”, which is not a published model; the closest official radio is the Baofeng DM-32UV, a DMR + analog dual-band handheld. Official user manual is attached. No channel file yet for this radio.",
+      "notes": "Model name assumed: listed as \u201cUV-32DMV\u201d, which is not a published model; the closest official radio is the Baofeng DM-32UV, a DMR + analog dual-band handheld. Official user manual is attached. No channel file yet for this radio.",
       "photo": null,
       "channels": [],
       "manuals": [
@@ -30401,7 +30401,7 @@
       "type": "handheld",
       "callsign": "",
       "serial": "",
-      "notes": "Model name assumed: listed as “Wouxun KG-UV9”. This entry is the KG-UV9PX because the UV-32 CHIRP image includes memories named KG-UV9PX and BSR SHTF, which match the BetterSafeRadio KG-UV9PX (based on the Wouxun KG-UV9P). Manuals: official Wouxun KG-UV9P parent manual, plus the BSR KG-UV9PX quick-start.",
+      "notes": "Model name assumed: listed as \u201cWouxun KG-UV9\u201d. This entry is the KG-UV9PX because the UV-32 CHIRP image includes memories named KG-UV9PX and BSR SHTF, which match the BetterSafeRadio KG-UV9PX (based on the Wouxun KG-UV9P). Manuals: official Wouxun KG-UV9P parent manual, plus the BSR KG-UV9PX quick-start.",
       "photo": null,
       "channels": [
         {
@@ -30505,8 +30505,8 @@
           "frequencyMhz": 462.675,
           "duplex": "+",
           "offsetMhz": 5.0,
-          "toneMode": "",
-          "txToneHz": "88.5",
+          "toneMode": "Tone",
+          "txToneHz": "110.9",
           "rxToneHz": "88.5",
           "dtcsCode": "023",
           "dtcsPolarity": "NN",
@@ -47902,10 +47902,10 @@
         },
         {
           "uuid": "db869808-be7b-5a01-b918-042082b443a6",
-          "displayName": "Wouxun_KG-UV9PX_ch8-110.9.csv",
+          "displayName": "Wouxun_KG-UV9PX_ch6-ch8-110.9.csv",
           "storedPath": "manuals/seed-wouxun-kg-uv9px/db869808-be7b-5a01-b918-042082b443a6.csv",
           "mimeType": "text/csv",
-          "sizeBytes": 83021
+          "sizeBytes": 83026
         }
       ]
     }

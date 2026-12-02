@@ -31,6 +31,32 @@ export const MIGRATIONS = [{
     if(!patched && !kept) return '';
     return `Updated: CH 8 “8 RPT” now transmits tone 110.9 on ${patched} radio${patched===1?'':'s'}.` + (kept?` ${kept} radio${kept===1?'':'s'} kept your own CH 8 settings.`:'') + ' Updated CHIRP files are on each radio’s page.';
   }
+},{
+  id: 'ch6-110.9-2026-12-02',
+  // Channel 6 "6 RPT" now transmits CTCSS 110.9 (same as CH 8). Only touch channel 6 if it still has the old bundled values.
+  async run({db, L, SEED_VERSION}){
+    const seed = await (await fetch('seed/data.gmrs.json')).json();
+    const radios = await db.all('radios'); let patched=0, kept=0;
+    for(const sr of seed.radios.filter(r=>CH8_RADIOS.includes(r.uuid))){
+      const r = radios.find(x=>x.uuid===sr.uuid) || radios.find(x=>L.normName(x.name)===L.normName(sr.name)); if(!r) continue;
+      const chans = await db.byIndex('channels','radioUuid',r.uuid);
+      const c = chans.find(x=>x.location===6 && x.frequencyMhz!=null && Math.abs(x.frequencyMhz-462.675)<1e-6);
+      if(c){
+        const oldBundled = L.normName(c.name)==='6 rpt' && !(c.toneMode||'').trim() && ['','88.5'].includes((c.txToneHz||'').trim()) && (c.duplex||'').trim()==='+';
+        if(oldBundled){ c.toneMode='Tone'; c.txToneHz='110.9'; await db.put('channels', c); patched++; } else kept++;
+      }
+      // Refresh the CHIRP file names on each radio’s page so the download shows the updated files.
+      const mans = await db.byIndex('manuals','radioUuid',r.uuid);
+      for(const bm of sr.manuals.filter(m=>/\.(csv|img)$/i.test(m.storedPath))){
+        const ex = mans.find(m=>m.uuid===bm.uuid) || mans.find(m=>m.storedPath===bm.storedPath);
+        if(ex){ await db.put('manuals', {...ex, displayName:bm.displayName, storedPath:bm.storedPath, mimeType:bm.mimeType, sizeBytes:bm.sizeBytes||ex.sizeBytes||0}); }
+        else { await db.put('manuals', {...bm, radioUuid:r.uuid, createdAt:Date.now()}); }
+      }
+    }
+    await db.setMeta('seedVersion', SEED_VERSION);
+    if(!patched) return '';
+    return `Updated: CH 6 “6 RPT” now transmits tone 110.9 on ${patched} radio${patched===1?'':'s'}.` + (kept?` ${kept} radio${kept===1?'':'s'} kept your own CH 6 settings.`:'') + ' Updated CHIRP files are on each radio’s page.';
+  }
 }];
 
 // ---------------------------------------------------------------- defaults & helpers
