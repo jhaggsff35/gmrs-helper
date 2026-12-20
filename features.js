@@ -418,6 +418,8 @@ export function install(ctx){
     try{ await loadLeaflet(); }catch{ $('#map').innerHTML='<div class="muted small" style="padding:20px">Map library not available.</div>'; return; }
     const Lf=window.L;
     const start = area ? [area.lat,area.lon] : pts.length ? [pts[pts.length-1].lat, pts[pts.length-1].lon] : [39.5,-98.35];
+    const mapEl=$('#map');
+    if(mapEl && mapEl._leaflet_id){ mapEl._leaflet_id=undefined; mapEl.innerHTML=''; mapEl.className=''; }
     map=Lf.map('map',{zoomControl:true, attributionControl:true}).setView(start, area||pts.length?12:4);
     Lf.tileLayer(TILE_URL,{maxZoom:16, maxNativeZoom:15, attribution:'USGS The National Map'}).addTo(map);
     for(const e of pts) Lf.circleMarker([e.lat,e.lon],{radius:8,color:'#0b0d0f',weight:2,fillColor:SIGCOLOR[e.signal]||'#999',fillOpacity:1})

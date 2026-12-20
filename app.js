@@ -145,6 +145,7 @@ function setChrome({title='GMRS Helper', back=null, tab=null, actions=''}){
   const bb=$('#backBtn'); bb.hidden=!back; bb.onclick = back ? ()=>{ if(typeof back==='function') back(); else location.hash=back; } : null;
   $('#topAction').innerHTML=actions;
   document.body.classList.toggle('notabs', !tab);
+  document.body.dataset.tab = tab || '';
   document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on', a.dataset.tab===tab));
 }
 const statsMsg = st => `Added ${st.radios} radio(s), ${st.channels} channel(s), ${st.manuals} manual(s)` + (st.repeaters?`, ${st.repeaters} repeater(s)`:'') + '.';
@@ -158,15 +159,15 @@ const chFilter={};      // per radio {q, f, all}
 route(/^\/?$|^\/radios$/, async()=>{
   setChrome({title:'My Radios', tab:'radios', actions:`<a class="btn small primary" href="#/radio-edit/new">+ Add</a>`});
   const radios=await radiosWithCounts();
-  view.innerHTML = `<a class="btn primary block" id="openComms" href="#/comms" style="margin:0 0 10px">Open comms plan</a><div class="btns"><button class="btn" id="impCsv">Import CHIRP / CSV</button></div>` + (radios.length ? radios.map(r=>`
+  view.innerHTML = `<a class="btn primary block" id="openComms" href="#/comms" style="margin:0 0 10px">Open comms plan</a><div class="btns"><button class="btn" id="impCsv">Import CHIRP / CSV</button></div>` + (radios.length ? `<div class="radiolist">${radios.map(r=>`
     <a class="card row" href="#/radio/${encodeURIComponent(r.uuid)}" data-radio="${esc(r.uuid)}">
       ${r.photo?`<img class="thumb" data-photo="${esc(r.photo)}" alt="">`:''}
       <div class="grow"><h2>${esc(r.name)}</h2>
       <div class="muted">${esc(r.makeModel && r.makeModel!==r.name ? r.makeModel+' · ' : '')}${esc(L.RADIO_TYPES[r.type]||r.type)}${r.callsign?' · '+esc(r.callsign):''}</div>
       <div style="margin-top:6px"><span class="pill">${r._ch} channels</span><span class="pill">${r._man} manual${r._man===1?'':'s'}</span></div></div>
-      <span class="muted" style="font-size:22px">›</span></a>`).join('') : `<div class="empty">No radios yet. Tap <b>+ Add</b> to add one.</div>`);
+      <span class="muted" style="font-size:22px">›</span></a>`).join('')}</div>` : `<div class="empty">No radios yet. Tap <b>+ Add</b> to add one.</div>`);
   view.querySelectorAll('img[data-photo]').forEach(async img=>{ try{ img.src=URL.createObjectURL(await fileBlob(img.dataset.photo)); }catch{} });
-  view.insertAdjacentHTML('beforeend', `<p class="muted small">One tap from here, or add a Comms plan shortcut to your Home Screen (open <b>Comms plan</b> in Safari → Share → Add to Home Screen).</p>
+  view.insertAdjacentHTML('beforeend', `<p class="muted small homehint">One tap from here, or add a Comms plan shortcut to your Home Screen (open <b>Comms plan</b> in Safari → Share → Add to Home Screen).</p>
     <a class="fab" href="#/comms/quick" id="fab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Comms plan</a>`);
   $('#impCsv').onclick=()=>startCsvImport(null);
 });
@@ -503,10 +504,15 @@ route(/^\/backup$/, async()=>{
 });
 
 // ---------------- Router ----------------
-async function render(){
+let renderChain = Promise.resolve();
+async function renderNow(){
   const path=(location.hash||'#/radios').slice(1);
   for(const [re,fn] of routes){ const m=path.match(re); if(m){ try{ await fn(m); }catch(e){ console.error(e); view.innerHTML=`<div class="card">Something went wrong: ${esc(e.message)}</div>`; } window.scrollTo(0,0); return; } }
   location.hash='#/radios';
+}
+function render(){
+  renderChain = renderChain.then(renderNow, renderNow);
+  return renderChain;
 }
 window.addEventListener('hashchange', render);
 
@@ -530,7 +536,7 @@ async function setupSW(){
       } }
   });
   try{
-    const reg=await navigator.serviceWorker.register('sw.js');
+    const reg=await navigator.serviceWorker.register('sw.js', {updateViaCache:'none'});
     const ask=()=>{ (navigator.serviceWorker.controller||reg.active)?.postMessage({type:'status'}); };
     navigator.serviceWorker.ready.then(ask);
     const showUpdate=()=>{ const b=banner(`<span class="grow">A new version of GMRS Helper is ready.</span><button class="btn small primary" id="upd">Update</button>`);
